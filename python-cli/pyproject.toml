@@ -28,6 +28,9 @@ dependencies = [
 [project.scripts]
 dubant = "du_ui.cli:main"
 
+[tool.setuptools.packages.find]
+include = ["du_ui*"]
+
 [tool.setuptools.package-data]
 du_ui = ["static/**/*"]
 
