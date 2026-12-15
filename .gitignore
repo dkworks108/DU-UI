@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+*.deb
+*.snap
+*.whl
+.venv/
+venv/
+.pytest_cache/
+
+# C++ / Arduino / PlatformIO
+.pio/
+*.o
+*.elf
+*.bin
+
+# OS & Editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Local scratch / archived / internal workspace directories
+archive/
+host/
+firmware/
+docs/
+NOTICE
+PRIVACY.md
+TRADEMARKS.md
+GOVERNANCE.md
+SECURITY.md
+CONTRIBUTING.md
+CODE_OF_CONDUCT.md
+THIRD_PARTY_LICENSES.md
+

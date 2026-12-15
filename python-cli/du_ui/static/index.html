@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DU UI — ESP32 Robot Controller</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1 id="robot-title">DU UI</h1>
+      <span id="conn-badge" class="badge">Connecting...</span>
+      <span id="gamepad-badge" class="badge">No Gamepad</span>
+    </div>
+    <div class="header-actions">
+      <button id="estop-btn" class="estop-btn" title="Spacebar">E-STOP (Space)</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel">
+      <div class="panel-title">Controls (WASD / Arrows / Drag / Gamepad)</div>
+      <div id="controls-grid" class="controls-grid">
+        <div class="control-card">Waiting for robot manifest...</div>
+      </div>
+    </section>
+
+    <aside class="side-column">
+      <section class="panel">
+        <div class="panel-title">Live Telemetry</div>
+        <div id="telemetry-grid" class="telemetry-grid"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title">Console Logs</div>
+        <div id="log-box" class="log-box"></div>
+      </section>
+    </aside>
+  </main>
+
+  <div id="pin-modal" class="modal-backdrop">
+    <form id="pin-form" class="modal">
+      <h2>PIN Required</h2>
+      <p style="font-size:0.85rem;color:var(--muted);">Enter the 4–8 digit session PIN configured on the ESP32.</p>
+      <input id="pin-input" type="password" minlength="4" maxlength="8" placeholder="4829" required />
+      <div id="pin-error" class="modal-error"></div>
+      <button type="submit" class="ctrl-btn">Unlock Robot</button>
+    </form>
+  </div>
+
+  <script>
+    const connBadge = document.getElementById("conn-badge");
+    const gamepadBadge = document.getElementById("gamepad-badge");
+    const robotTitle = document.getElementById("robot-title");
+    const controlsGrid = document.getElementById("controls-grid");
+    const telemetryGrid = document.getElementById("telemetry-grid");
+    const logBox = document.getElementById("log-box");
+    const pinModal = document.getElementById("pin-modal");
+    const pinForm = document.getElementById("pin-form");
+    const pinInput = document.getElementById("pin-input");
+    const pinError = document.getElementById("pin-error");
+
+    let ws = null;
+    let authed = false;
+    const joystickIds = [];
+    const joyState = {};
+    const joyUpdaters = {};
+    const telemetryCards = {};
+    const keysDown = new Set();
+
+    function appendLog(text) {
+      const line = document.createElement("div");
+      line.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
+      logBox.appendChild(line);
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function sendJSON(obj) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(obj));
+      }
+    }
+
+    function connect() {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      ws = new WebSocket(`${proto}//${location.host}/ws/browser`);
+
+      ws.onopen = () => {
+        connBadge.textContent = "Bridge Connected";
+        connBadge.className = "badge ok";
+      };
+
+      ws.onclose = () => {
+        authed = false;
+        connBadge.textContent = "Reconnecting...";
+        connBadge.className = "badge err";
+        setTimeout(connect, 1200);
+      };
+
+      ws.onmessage = (ev) => {
+        let data;
+        try { data = JSON.parse(ev.data); } catch { return; }
+
+        if (data.type === "bridge_status") {
+          connBadge.textContent = data.connected ? "ESP32 Online" : "ESP32 Offline";
+          connBadge.className = data.connected ? "badge ok" : "badge err";
+        } else if (data.type === "auth_required") {
+          pinError.textContent = "";
+          pinModal.classList.add("open");
+          pinInput.focus();
+        } else if (data.type === "auth_fail") {
+          pinError.textContent = "Invalid PIN. Try again.";
+          pinModal.classList.add("open");
+          pinInput.select();
+        } else if (data.type === "auth_ok") {
+          authed = true;
+          pinModal.classList.remove("open");
+          appendLog("Authenticated with ESP32.");
+        } else if (data.type === "manifest") {
+          authed = true;
+          pinModal.classList.remove("open");
+          robotTitle.textContent = data.robot_name || "DU UI";
+          renderManifest(data.controls || []);
+          appendLog(`Loaded manifest (${(data.controls || []).length} controls).`);
+        } else if (data.type === "telemetry") {
+          updateTelemetry(data);
+        } else if (data.type === "log") {
+          appendLog(`ESP32: ${data.msg || ""}`);
+        }
+      };
+    }
+
+    pinForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const token = pinInput.value.trim();
+      if (token) {
+        sendJSON({ type: "auth", token });
+      }
+    });
+
+    function renderManifest(controls) {
+      controlsGrid.innerHTML = "";
+      joystickIds.length = 0;
+
+      if (!controls.length) {
+        controlsGrid.innerHTML = '<div class="control-card">No controls in manifest.</div>';
+        return;
+      }
+
+      controls.forEach((ctrl) => {
+        const card = document.createElement("div");
+        card.className = "control-card";
+
+        if (ctrl.kind === "joystick") {
+          joystickIds.push(ctrl.id);
+          joyState[ctrl.id] = { x: 0, y: 0 };
+
+          card.innerHTML = `
+            <div class="control-label"><span>${ctrl.label}</span></div>
+            <div class="joy-pad"><div class="joy-knob"></div></div>
+            <div class="joy-coords">X: 0.00 &nbsp; Y: 0.00</div>
+          `;
+
+          const pad = card.querySelector(".joy-pad");
+          const knob = card.querySelector(".joy-knob");
+          const coords = card.querySelector(".joy-coords");
+          const maxR = 56;
+          let dragging = false;
+
+          const setStick = (nx, ny) => {
+            const x = Math.max(-1, Math.min(1, nx));
+            const y = Math.max(-1, Math.min(1, ny));
+            joyState[ctrl.id] = { x, y };
+            knob.style.transform = `translate(calc(-50% + ${x * maxR}px), calc(-50% + ${-y * maxR}px))`;
+            coords.textContent = `X: ${x.toFixed(2)}  Y: ${y.toFixed(2)}`;
+            sendJSON({ type: "cmd", id: ctrl.id, x: Number(x.toFixed(3)), y: Number(y.toFixed(3)) });
+          };
+          joyUpdaters[ctrl.id] = setStick;
+
+          const handlePointer = (e) => {
+            const rect = pad.getBoundingClientRect();
+            const dx = e.clientX - (rect.left + rect.width / 2);
+            const dy = e.clientY - (rect.top + rect.height / 2);
+            const dist = Math.hypot(dx, dy);
+            const clamped = dist > maxR ? maxR / dist : 1;
+            setStick((dx * clamped) / maxR, -(dy * clamped) / maxR);
+          };
+
+          pad.addEventListener("pointerdown", (e) => {
+            dragging = true;
+            pad.setPointerCapture(e.pointerId);
+            handlePointer(e);
+          });
+          pad.addEventListener("pointermove", (e) => { if (dragging) handlePointer(e); });
+          const release = () => { if (dragging) { dragging = false; setStick(0, 0); } };
+          pad.addEventListener("pointerup", release);
+          pad.addEventListener("pointercancel", release);
+        } else if (ctrl.kind === "slider") {
+          const min = ctrl.min ?? 0;
+          const max = ctrl.max ?? 100;
+          const val = ctrl.val ?? min;
+          const step = ctrl.step ?? (max - min) / 100;
+          card.innerHTML = `
+            <div class="control-label">
+              <span>${ctrl.label}</span>
+              <span class="slider-val">${val}</span>
+            </div>
+            <input type="range" min="${min}" max="${max}" step="${step}" value="${val}" />
+          `;
+          const range = card.querySelector("input");
+          const valSpan = card.querySelector(".slider-val");
+          range.addEventListener("input", () => {
+            valSpan.textContent = range.value;
+            sendJSON({ type: "cmd", id: ctrl.id, val: Number(range.value) });
+          });
+        } else if (ctrl.kind === "button") {
+          const btn = document.createElement("button");
+          btn.className = "ctrl-btn";
+          btn.textContent = ctrl.label;
+          btn.addEventListener("click", () => sendJSON({ type: "cmd", id: ctrl.id }));
+          card.appendChild(btn);
+        } else if (ctrl.kind === "toggle") {
+          const checked = Boolean(ctrl.val);
+          card.innerHTML = `
+            <div class="toggle-row">
+              <span class="control-label">${ctrl.label}</span>
+              <label class="switch">
+                <input type="checkbox" ${checked ? "checked" : ""} />
+                <span class="slider-round"></span>
+              </label>
+            </div>
+          `;
+          const chk = card.querySelector("input");
+          chk.addEventListener("change", () => {
+            sendJSON({ type: "cmd", id: ctrl.id, val: chk.checked });
+          });
+        }
+
+        controlsGrid.appendChild(card);
+      });
+    }
+
+    function updateTelemetry(data) {
+      const id = data.id || "telem";
+      let card = telemetryCards[id];
+      if (!card) {
+        card = document.createElement("div");
+        card.className = "telem-card";
+        card.innerHTML = `<div class="telem-name"></div><div class="telem-val"></div>`;
+        telemetryCards[id] = card;
+        telemetryGrid.appendChild(card);
+      }
+      card.querySelector(".telem-name").textContent = data.label || id;
+      card.querySelector(".telem-val").textContent = `${data.val ?? ""} ${data.unit ?? ""}`.trim();
+    }
+
+    function triggerEstop() {
+      joystickIds.forEach((id) => {
+        if (joyUpdaters[id]) joyUpdaters[id](0, 0);
+      });
+      appendLog("E-STOP triggered.");
+    }
+
+    document.getElementById("estop-btn").addEventListener("click", triggerEstop);
+
+    function applyKeyboardDrive() {
+      if (!joystickIds.length) return;
+      let x = 0, y = 0;
+      if (keysDown.has("KeyW") || keysDown.has("ArrowUp")) y += 1;
+      if (keysDown.has("KeyS") || keysDown.has("ArrowDown")) y -= 1;
+      if (keysDown.has("KeyA") || keysDown.has("ArrowLeft")) x -= 1;
+      if (keysDown.has("KeyD") || keysDown.has("ArrowRight")) x += 1;
+      const jid = joystickIds[0];
+      if (joyUpdaters[jid]) joyUpdaters[jid](x, y);
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (pinModal.classList.contains("open")) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        triggerEstop();
+        return;
+      }
+      if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+        if (!keysDown.has(e.code)) {
+          keysDown.add(e.code);
+          applyKeyboardDrive();
+        }
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (keysDown.delete(e.code)) {
+        applyKeyboardDrive();
+      }
+    });
+
+    // Gamepad API polling
+    let lastGamepadActive = false;
+    function pollGamepad() {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      const pad = pads && pads[0];
+      if (pad && pad.connected) {
+        if (!lastGamepadActive) {
+          gamepadBadge.textContent = "Gamepad Ready";
+          gamepadBadge.className = "badge ok";
+          lastGamepadActive = true;
+        }
+        if (joystickIds.length) {
+          const jid = joystickIds[0];
+          const gx = Math.abs(pad.axes[0] || 0) > 0.08 ? pad.axes[0] : 0;
+          const gy = Math.abs(pad.axes[1] || 0) > 0.08 ? -pad.axes[1] : 0;
+          if (gx !== 0 || gy !== 0) {
+            joyUpdaters[jid]?.(gx, gy);
+          }
+        }
+      } else if (lastGamepadActive) {
+        gamepadBadge.textContent = "No Gamepad";
+        gamepadBadge.className = "badge";
+        lastGamepadActive = false;
+      }
+      requestAnimationFrame(pollGamepad);
+    }
+
+    // Keep ESP32 deadman failsafe alive while connected
+    setInterval(() => {
+      if (!authed) return;
+      if (joystickIds.length) {
+        const jid = joystickIds[0];
+        const st = joyState[jid] || { x: 0, y: 0 };
+        sendJSON({ type: "cmd", id: jid, x: st.x, y: st.y });
+      } else {
+        sendJSON({ type: "ping" });
+      }
+    }, 200);
+
+    connect();
+    requestAnimationFrame(pollGamepad);
+  </script>
+</body>
+</html>
+

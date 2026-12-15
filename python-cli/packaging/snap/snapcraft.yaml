@@ -1,0 +1,26 @@
+name: dubant
+base: core22
+version: '1.0.0'
+summary: Zero-config localhost & terminal controller for ESP32 robots
+description: |
+  DU UI (dubant) discovers ESP32 robots running DU_UI firmware over Wi-Fi
+  via mDNS (_duui._tcp.local.) or subnet scan and renders a localhost web
+  dashboard or Textual terminal UI. Non-Commercial Use Only (PolyForm-Noncommercial-1.0.0).
+
+grade: stable
+confinement: strict
+
+apps:
+  dubant:
+    command: bin/dubant
+    plugs:
+      - network
+      - network-bind
+
+parts:
+  dubant:
+    plugin: python
+    source: ../../
+    python-packages:
+      - .
+

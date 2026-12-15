@@ -1,0 +1,84 @@
+name: Release dubant
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-pypi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install build
+          python -m build python-cli/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pypi-dist
+          path: python-cli/dist/*
+
+  build-binaries:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: dubant-linux-amd64
+            src: python-cli/dist/dubant
+          - os: macos-latest
+            artifact: dubant-macos-arm64
+            src: python-cli/dist/dubant
+          - os: windows-latest
+            artifact: dubant-windows-amd64.exe
+            src: python-cli/dist/dubant.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies and PyInstaller
+        run: python -m pip install -e python-cli/ pyinstaller
+      - name: Build standalone binary
+        run: python python-cli/scripts/build_binary.py
+      - name: Package .deb on Linux
+        if: runner.os == 'Linux'
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          bash python-cli/packaging/deb/build_deb.sh "$VERSION" amd64
+      - name: Stage artifact
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          cp "${{ matrix.src }}" "release-assets/${{ matrix.artifact }}"
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            cp python-cli/dist/*.deb release-assets/
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ runner.os }}
+          path: release-assets/*
+
+  publish-release:
+    needs: [build-pypi, build-binaries]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: all-artifacts
+          merge-multiple: true
+      - name: Generate SHA256SUMS
+        run: |
+          cd all-artifacts
+          sha256sum * > SHA256SUMS.txt
+      - name: Attach artifacts to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: all-artifacts/*

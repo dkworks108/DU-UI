@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "du-ui"
+version = "1.0.0"
+authors = [{name = "dkworks108", email = "dkworks108@gmail.com"}]
+description = "DU UI (dubant) — Zero-config localhost & terminal controller for ESP32 robots (Non-Commercial Use Only)"
+readme = "README.md"
+license = {text = "PolyForm-Noncommercial-1.0.0"}
+requires-python = ">=3.9"
+classifiers = [
+    "License :: Other/Proprietary License",
+    "Programming Language :: Python :: 3",
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
+]
+dependencies = [
+    "fastapi>=0.110.0",
+    "uvicorn[standard]>=0.29.0",
+    "websockets>=12.0",
+    "zeroconf>=0.131.0",
+    "textual>=0.58.0",
+    "rich>=13.7.0",
+]
+
+[project.scripts]
+dubant = "du_ui.cli:main"
+
+[tool.setuptools.package-data]
+du_ui = ["static/**/*"]
+
