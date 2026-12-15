@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install python-cli
-        run: python -m pip install -e python-cli/
+        run: python -m pip install -e python-cli/ httpx httpx2
       - name: Run unit tests
         run: python -m unittest discover -s python-cli/tests -v
       - name: Verify CLI help & version
