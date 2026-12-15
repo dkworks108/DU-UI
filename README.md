@@ -18,6 +18,9 @@ sudo snap install dubant
 
 # Option C: pipx (isolated Python CLI)
 pipx install du-ui
+
+# Option D: Docker (GitHub Packages / GHCR)
+docker run --rm -it --net=host ghcr.io/dkworks108/dubant:latest --tui
 ```
 
 ### macOS

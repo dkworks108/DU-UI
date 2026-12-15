@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   build-pypi:
@@ -82,3 +83,22 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: all-artifacts/*
+
+  publish-ghcr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: python-cli
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/dubant:${{ github.ref_name }}
+            ghcr.io/${{ github.repository_owner }}/dubant:latest
