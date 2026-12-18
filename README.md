@@ -51,10 +51,19 @@ dubant --version
 
 ## 2. ESP32 Setup (Arduino IDE & PlatformIO)
 
-### Arduino IDE
+### Install via Arduino IDE Library Manager (Recommended)
+1. Open **Sketch → Include Library → Manage Libraries…**
+2. Search for **`DU_UI`** and click **Install**.
+3. When prompted for dependencies, click **Install all** to automatically install **`WebSockets`** and **`ArduinoJson`**.
+4. Open **File → Examples → DU_UI → 01_BasicRover** (or **BasicRover**).
+
+<details>
+<summary>Manual / .ZIP installation (alternative)</summary>
+
 1. Copy `esp32-library/DU_UI` into your Arduino `libraries/` folder (or **Sketch → Include Library → Add .ZIP Library...**).
 2. Install dependencies via Library Manager: **ArduinoJson** (v7+) and **WebSockets** (by Markus Sattler).
-3. Open **File → Examples → DU_UI → 01_BasicRover**.
+
+</details>
 
 ### PlatformIO (`platformio.ini`)
 ```ini
