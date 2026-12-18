@@ -1,6 +1,6 @@
 name: dubant
 base: core22
-version: '1.0.0'
+version: '1.1.0'
 summary: Zero-config localhost & terminal controller for ESP32 robots
 description: |
   DU UI (dubant) discovers ESP32 robots running DU_UI firmware over Wi-Fi

@@ -18,7 +18,7 @@ from typing import Any, Callable, Optional
 
 from du_ui.banner import print_banner, scan_spinner
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 DEFAULT_WEB_HOST = "127.0.0.1"
 DEFAULT_WEB_PORT = 8000
