@@ -73,8 +73,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: bin-*
           path: all-artifacts
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: pypi-dist
+          path: all-artifacts
       - name: Generate SHA256SUMS
         run: |
           cd all-artifacts
