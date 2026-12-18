@@ -28,6 +28,7 @@ Section: utils
 Priority: optional
 Architecture: ${ARCH}
 Maintainer: dkworks108 <dkworks108@gmail.com>
+Homepage: https://github.com/dkworks108/DU-UI
 Description: Zero-config localhost & terminal controller for ESP32 robots (Non-Commercial)
  DU UI (dubant) discovers ESP32 robots running DU_UI firmware over Wi-Fi
  via mDNS or subnet scan and renders a localhost web dashboard or Textual TUI.

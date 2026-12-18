@@ -11,3 +11,4 @@ RUN pip install --no-cache-dir .
 
 ENTRYPOINT ["dubant"]
 CMD ["--help"]
+

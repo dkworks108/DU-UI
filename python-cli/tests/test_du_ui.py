@@ -17,6 +17,13 @@ class TestCLI(unittest.TestCase):
     def test_help_returns_zero(self) -> None:
         self.assertEqual(cli.main(["help"]), 0)
 
+    def test_banner_plain_fallback_works(self) -> None:
+        from du_ui import banner
+
+        banner.print_banner(console=None)
+        with banner.scan_spinner(None, "Scanning..."):
+            pass
+
     def test_pin_validation_rejects_short(self) -> None:
         with self.assertRaises(SystemExit) as ctx:
             cli._validate_pin("123")

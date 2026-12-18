@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from du_ui.banner import print_banner, scan_spinner
+
 __version__ = "1.0.0"
 
 DEFAULT_WEB_HOST = "127.0.0.1"
@@ -197,8 +199,10 @@ def _select_robot(robots: list[DiscoveredRobot]) -> Optional[DiscoveredRobot]:
 
 def cmd_scan(args: argparse.Namespace) -> int:
     """Scan local Wi-Fi for active DU UI ESP32 robots."""
-    _print(f"Scanning for DU UI robots ({MDNS_SERVICE_TYPE}, timeout={args.timeout:.1f}s)...")
-    robots = asyncio.run(_discover_robots(timeout=args.timeout))
+    console = _get_console()
+    print_banner(console, "Wi-Fi Robot Scanner")
+    with scan_spinner(console, f"Scanning for DU UI robots ({MDNS_SERVICE_TYPE}, timeout={args.timeout:.1f}s)..."):
+        robots = asyncio.run(_discover_robots(timeout=args.timeout))
 
     if not robots:
         _print(
@@ -288,6 +292,7 @@ def _check_mdns_multicast() -> tuple[bool, str]:
 
 def cmd_doctor(args: argparse.Namespace) -> int:
     """Diagnose Python dependencies, mDNS multicast, network, and local port health."""
+    print_banner(_get_console(), "Environment & Network Diagnostics")
     checks: list[tuple[str, bool, str]] = []
 
     # 1. Python version
@@ -487,6 +492,8 @@ def _launch_web_ui(
 
 def cmd_connect(args: argparse.Namespace) -> int:
     """Discover or directly connect to an ESP32 robot and launch Web UI or TUI."""
+    console = _get_console()
+    print_banner(console)
     pin = _validate_pin(args.pin)
     record_path = Path(args.record).expanduser().resolve() if args.record else None
 
@@ -503,8 +510,8 @@ def cmd_connect(args: argparse.Namespace) -> int:
             source="direct-ip",
         )
     else:
-        _print(f"Discovering DU UI ESP32 robots (timeout={args.timeout:.1f}s)...")
-        robots = asyncio.run(_discover_robots(timeout=args.timeout))
+        with scan_spinner(console, f"Discovering DU UI ESP32 robots (timeout={args.timeout:.1f}s)..."):
+            robots = asyncio.run(_discover_robots(timeout=args.timeout))
         if not robots:
             _print_error(
                 "No DU UI robots found on Wi-Fi. "

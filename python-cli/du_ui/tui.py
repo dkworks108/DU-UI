@@ -15,6 +15,13 @@ from textual.binding import Binding
 from textual.containers import Container, Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Footer, Header, Input, Label, RichLog, Static, Switch
 
+from du_ui.banner import ALERT_COLORS, GRADIENT_COLORS
+
+try:
+    from textual_pyfiglet import FigletWidget  # type: ignore
+except ImportError:
+    FigletWidget = None  # type: ignore
+
 
 class RobotTUI(App):
     """Terminal-native DU UI controller for ESP32 robots."""
@@ -23,6 +30,15 @@ class RobotTUI(App):
     Screen {
         background: #0d1117;
         color: #e6edf3;
+    }
+    #figlet-header {
+        height: 4;
+        padding: 0 2;
+        background: #0d1117;
+        color: #00f5ff;
+    }
+    #figlet-header.alert {
+        color: #ff006e;
     }
     #status-bar {
         height: 3;
@@ -135,6 +151,17 @@ class RobotTUI(App):
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=True)
+        if FigletWidget is not None:
+            yield FigletWidget(
+                "DU UI",
+                font="slant",
+                colors=GRADIENT_COLORS,
+                animate=True,
+                fps=8,
+                id="figlet-header",
+            )
+        else:
+            yield Static("[bold cyan]DU UI[/bold cyan]", id="figlet-header")
         yield Static(f"Connecting to {self.robot_ws_url}...", id="status-bar")
         with Container(id="pin-bar"):
             yield Label("Robot requires a 4-8 digit PIN:")
@@ -184,6 +211,20 @@ class RobotTUI(App):
     def _set_status(self, text: str) -> None:
         self.query_one("#status-bar", Static).update(text)
 
+    def _set_header_alert(self, alert: bool) -> None:
+        try:
+            hdr = self.query_one("#figlet-header")
+            if alert:
+                hdr.add_class("alert")
+                if FigletWidget is not None and isinstance(hdr, FigletWidget):
+                    hdr.set_colors(ALERT_COLORS)
+            else:
+                hdr.remove_class("alert")
+                if FigletWidget is not None and isinstance(hdr, FigletWidget):
+                    hdr.set_colors(GRADIENT_COLORS)
+        except Exception:
+            pass
+
     async def _send_json(self, payload: dict[str, Any]) -> None:
         if self._ws is None:
             return
@@ -210,6 +251,7 @@ class RobotTUI(App):
                 async with websockets.connect(self.robot_ws_url, ping_interval=None) as ws:
                     self._ws = ws
                     self._authed = False
+                    self._set_header_alert(False)
                     self._set_status(f"[green]Connected[/green] to {self.robot_ws_url}")
                     self._log_ui(f"[green]WebSocket connected:[/green] {self.robot_ws_url}")
 
@@ -226,6 +268,7 @@ class RobotTUI(App):
             except Exception as exc:
                 self._ws = None
                 self._authed = False
+                self._set_header_alert(True)
                 self._set_status(f"[red]Disconnected[/red] ({exc}) — retrying...")
                 await asyncio.sleep(1.5)
 
@@ -241,10 +284,12 @@ class RobotTUI(App):
             self._set_status(f"[yellow]PIN Required[/yellow] — {self.robot_ws_url}")
             self._log_ui("[yellow]Robot requested PIN authentication.[/yellow]")
         elif msg_type == "auth_fail":
+            self._set_header_alert(True)
             self.query_one("#pin-bar").add_class("visible")
             self._log_ui("[red]Authentication failed. Check PIN and try again.[/red]")
         elif msg_type == "auth_ok":
             self._authed = True
+            self._set_header_alert(False)
             self.query_one("#pin-bar").remove_class("visible")
             self._log_ui("[green]Authenticated successfully.[/green]")
         elif msg_type == "manifest":
@@ -350,6 +395,7 @@ class RobotTUI(App):
         await self._send_json({"type": "cmd", "id": jid, "x": x, "y": y})
 
     async def action_estop(self) -> None:
+        self._set_header_alert(True)
         for jid in self._joystick_ids:
             self._joy_state[jid] = (0.0, 0.0)
             try:
