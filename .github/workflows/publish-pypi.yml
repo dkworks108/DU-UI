@@ -1,0 +1,36 @@
+name: Publish to PyPI
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  publish-pypi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build and check distribution
+        run: |
+          python -m pip install --upgrade build twine
+          if [ -d host ]; then
+            PKG_DIR=host
+          else
+            PKG_DIR=python-cli
+          fi
+          python -m build "$PKG_DIR"
+          python -m twine check "$PKG_DIR"/dist/*
+          mkdir -p dist-upload
+          cp "$PKG_DIR"/dist/* dist-upload/
+
+      - name: Upload to PyPI
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+        run: python -m twine upload --non-interactive dist-upload/*
+
