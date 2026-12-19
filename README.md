@@ -4,6 +4,10 @@ Zero-configuration, dual-mode (**Localhost Web Dashboard** + **Textual Terminal 
 
 Flash `DU_UI` to your ESP32, run `dubant` on your laptop, and drive immediately—no HTML/CSS/JS on the ESP32, no static IPs, and no mobile app required.
 
+**Supported Registries:**
+- **Python Host (`dubant`):** [PyPI (`pip install dubant`)](https://pypi.org/project/dubant/)
+- **ESP32 Firmware (`DU_UI`):** **Arduino IDE Library Manager** & **PlatformIO Registry** (`dkworks108/DU_UI`)
+
 ---
 
 ## 1. Install `dubant` (Choose Your OS)
@@ -65,11 +69,16 @@ dubant --version
 
 </details>
 
-### PlatformIO (`platformio.ini`)
+### PlatformIO (`platformio.ini` / PlatformIO Registry)
 ```ini
 lib_deps =
-  bblanchon/ArduinoJson@^7.0.0
-  links2004/WebSockets@^2.4.0
+  dkworks108/DU_UI@^1.2.0
+  ; Or directly from GitHub:
+  ; https://github.com/dkworks108/DU_UI.git#v1.2.0
+```
+Or via PlatformIO CLI:
+```bash
+pio pkg install --library "dkworks108/DU_UI"
 ```
 
 ### Quick-Start ESP32 Sketch
