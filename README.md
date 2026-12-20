@@ -1,4 +1,32 @@
-# DU UI (`dubant`)
+**Audit and harden both `DU_UI` (ESP32 firmware) and `dubant` (Python CLI/TUI) so first-time users avoid common upload/connection issues and see the exact same clean terminal styling on Windows, macOS, and Linux.
+
+Repositories:
+- Main monorepo: `/media/bumble/DATA_DISK/X-WEB/DU-UI`
+- Arduino/PlatformIO mirror: `/media/bumble/DATA_DISK/X-WEB/DU_UI_arduino_mirror`
+
+Goals:
+1. Prevent & diagnose common ESP32 setup/upload/connection failures in `DU_UI` and `dubant doctor`:
+   - In `DU_UI` examples (`BasicRover`, `FullShowcase`, `StopTimeTest`):
+     - Add a clear warning comment above `WIFI_SSID` stating ESP32 only supports 2.4 GHz Wi-Fi (not 5 GHz).
+     - Add a Wi-Fi connect timeout (e.g., 15 seconds) with a clear Serial message explaining possible causes (wrong SSID/password, 5 GHz network, weak signal) instead of looping forever on `Connecting...`.
+     - Note which strapping pins (GPIO 0, 2, 12) and UART pins (GPIO 1, 3) should stay clear during flashing.
+   - In `dubant doctor`:
+     - Check Python version, installed `dubant` version, port availability, mDNS/Zeroconf support, and common OS-level serial blockers (on Linux: `dialout` group membership and `brltty` conflicts; on Windows: missing CH340/CP2102 COM port drivers; on macOS: USB-serial permissions).
+     - Print a short, actionable fix next to any failing check.
+     - Add a clear tip for `No serial data received` (hold `BOOT`, swap data cable, lower upload speed to `115200`, disconnect wiring on TX/RX/GPIO0).
+
+2. Consistent cross-platform terminal styling when running `dubant` on Windows, macOS, and Linux:
+   - Audit all CLI output, banners, colors, tables, box-drawing characters, emojis, and the Textual `--tui` view across `host/dubant/`.
+   - Ensure UTF-8 / ANSI color support is initialized cleanly on Windows (`colorama` or `rich` console configuration with `legacy_windows=False` / automatic fallback when ANSI or UTF-8 isn't supported).
+   - Provide clean ASCII fallbacks for box-drawing characters and icons if `sys.stdout.encoding` is not UTF-8 (e.g., default Windows CMD `cp1252`), so characters never turn into `???` or garbled symbols.
+   - Ensure the default `dubant` command (banner, status output, prompts, errors) and `dubant --tui` look consistent across Windows Terminal, PowerShell, CMD, and Linux/macOS terminals.
+   - Keep `pyproject.toml` dependencies clean (e.g., add `colorama` on Windows if needed, or rely purely on `rich`/`textual`).
+
+3. Verification & deliverables:
+   - Run all C++ native tests and Python host tests (`host/tests`).
+   - Add a quick unit test simulating a non-UTF-8 (`cp1252`) Windows stdout encoding to confirm `dubant` prints cleanly without `UnicodeEncodeError`.
+   - Update `HOW_TO_USE.md` and `README.md` with a concise Windows/Linux/macOS troubleshooting section.
+   - Summarize all changes made, test results, and any remaining `UNVERIFIED` items (physical Windows CMD/PowerShell test and ESP32 hardware smoke test).**# DU UI (`dubant`)
 
 [![PyPI version](https://img.shields.io/pypi/v/dubant)](https://pypi.org/project/dubant/)
 [![PyPI downloads](https://static.pepy.tech/badge/dubant)](https://pepy.tech/projects/dubant)
@@ -122,9 +150,18 @@ dubant scan
 dubant --record run.jsonl
 dubant export run.jsonl --out run.csv
 
-# Diagnose Python deps, mDNS multicast, and local ports
+# Diagnose Python deps, serial/driver hints, mDNS multicast, and local ports
 dubant doctor
 ```
+
+### Quick Troubleshooting (Windows / macOS / Linux)
+- **Wi-Fi won't connect:** ESP32 only supports **2.4 GHz Wi-Fi** (not 5 GHz). `DU_UI` times out after 15s and prints diagnostics on Serial.
+- **Upload fails (`No serial data received`):** Hold **`BOOT`**, use a data USB cable, lower upload speed to **`115200`**, and keep **GPIO 0, 2, 12** and **GPIO 1/3 (TX/RX)** clear while flashing.
+- **USB-Serial drivers / permissions:**
+  - **Linux:** `sudo usermod -aG dialout $USER` (re-login) and `sudo apt remove brltty` if CH340/CP2102 ports disconnect.
+  - **Windows:** Install **CH340** or **CP2102** drivers if no COM port shows in Device Manager.
+  - **macOS:** Check `/dev/cu.*usb*` and allow Local Network access when prompted.
+  - See [HOW_TO_USE.md](HOW_TO_USE.md#5-troubleshooting-windows--macos--linux) for details.
 
 ---
 

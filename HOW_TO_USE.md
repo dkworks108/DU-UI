@@ -142,8 +142,19 @@ dubant doctor                            # Diagnose Python, mDNS, and ports
 
 ---
 
-## 5. Troubleshooting
+## 5. Troubleshooting (Windows / macOS / Linux)
 
+- **ESP32 won't upload (`No serial data received` / `Failed to connect`):**
+  - Hold the **`BOOT`** button during upload until `Connecting...` finishes.
+  - Swap to a **data-capable USB cable** (many charging cables have no data wires).
+  - Lower upload speed to **`115200`** in Arduino IDE / `platformio.ini`.
+  - Keep strapping pins (**GPIO 0, 2, 12**) and UART0 (**GPIO 1 TX, GPIO 3 RX**) disconnected while flashing.
+- **OS-specific USB-Serial issues:**
+  - **Linux:** Add your user to `dialout` (`sudo usermod -aG dialout $USER`, then log out/in) and remove `brltty` if it hijacks CH340/CP2102 ports (`sudo apt remove brltty`).
+  - **Windows:** Install **CH340** or **CP2102** USB-to-UART drivers and verify the COM port appears in **Device Manager → Ports (COM & LPT)**.
+  - **macOS:** Check `/dev/cu.*usb*` and install CH340/CP210x drivers if the board is not listed.
+- **ESP32 Wi-Fi connection times out after 15s:**
+  - ESP32 only supports **2.4 GHz Wi-Fi** (not 5 GHz). Verify SSID/password and 2.4 GHz band.
 - **Robot not found by `dubant`:**
   - Confirm laptop and ESP32 are on the same subnet (avoid guest/isolated Wi-Fi).
   - Run `dubant doctor` and `dubant scan`.
@@ -156,3 +167,4 @@ dubant doctor                            # Diagnose Python, mDNS, and ports
 ---
 
 Licensed under **PolyForm Noncommercial License 1.0.0** (non-commercial personal, educational, and research use only).
+
